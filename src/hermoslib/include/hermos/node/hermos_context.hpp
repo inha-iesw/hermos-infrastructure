@@ -106,4 +106,15 @@ void shutdown();
 HERMOS_PUBLIC
 bool ok();
 
+/**
+ * @brief Check whether an initialization still awaits its explicit shutdown().
+ *
+ * Unlike ok(), this stays true after a signal invalidates the context, because the
+ * signal handlers and any owned logging remain in place until shutdown() completes.
+ *
+ * @return True from a successful context initialization until shutdown() has finished.
+ */
+HERMOS_PUBLIC
+bool shutdown_required();
+
 }  // namespace hermos

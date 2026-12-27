@@ -141,6 +141,7 @@ protected:
 TEST_F(HermosContextLoggingOwnershipTest, shutdown_without_init_preserves_host_logging)
 {
   hermos::shutdown();
+  EXPECT_FALSE(hermos::shutdown_required());
   EXPECT_EQ(rcutils_logging_get_output_handler(), host_output_handler);
 }
 
@@ -176,13 +177,16 @@ TEST_F(HermosContextLoggingOwnershipTest, default_init_owns_logging_until_shutdo
 TEST_F(HermosContextLoggingOwnershipTest, stopped_context_still_finalizes_owned_logging)
 {
   hermos::init(0, nullptr);
+  EXPECT_TRUE(hermos::shutdown_required());
   {
     // The signal processing thread invalidates the context before explicit shutdown.
     std::lock_guard<std::mutex> lock(hermos::g_context_mtx);
     hermos::g_context.shutdown();
   }
   EXPECT_FALSE(hermos::ok());
+  EXPECT_TRUE(hermos::shutdown_required());
   hermos::shutdown();
+  EXPECT_FALSE(hermos::shutdown_required());
   EXPECT_EQ(rcutils_logging_get_output_handler(), rcutils_logging_console_output_handler);
 }
 
@@ -192,6 +196,7 @@ TEST_F(HermosContextLoggingOwnershipTest, parse_failure_preserves_host_logging_a
   EXPECT_THROW(hermos::init(3, argv, embedded_options()), std::runtime_error);
   rcl_reset_error();
   EXPECT_FALSE(hermos::ok());
+  EXPECT_FALSE(hermos::shutdown_required());
   hermos::shutdown();
   EXPECT_EQ(rcutils_logging_get_output_handler(), host_output_handler);
 

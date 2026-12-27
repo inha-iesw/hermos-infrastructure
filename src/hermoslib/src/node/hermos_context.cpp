@@ -19,6 +19,8 @@ namespace
 {
 // Protected by g_context_mtx; signal-driven context invalidation does not release logging.
 bool g_owns_logging = false;
+// Protected by g_context_mtx; set by init() and cleared only when shutdown() has finished.
+bool g_shutdown_required = false;
 }  // namespace
 
 void Context::init(int argc, char const * const * argv)
@@ -84,6 +86,7 @@ void init(int argc, char const * const * argv, const InitOptions & options)
     if (!g_context.is_initialized()) {
       g_context.init(argc, argv, options);
       g_owns_logging = g_owns_logging || options.configure_logging;
+      g_shutdown_required = true;
     }
   }
   SignalHandler::install();
@@ -110,12 +113,21 @@ void shutdown()
       rcl_reset_error();
     }
   }
+
+  std::lock_guard<std::mutex> lock(g_context_mtx);
+  g_shutdown_required = false;
 }
 
 bool ok()
 {
   std::lock_guard<std::mutex> lock(g_context_mtx);
   return g_context.is_initialized();
+}
+
+bool shutdown_required()
+{
+  std::lock_guard<std::mutex> lock(g_context_mtx);
+  return g_shutdown_required;
 }
 
 }  // namespace hermos
