@@ -190,6 +190,67 @@ TEST_F(HermosContextLoggingOwnershipTest, stopped_context_still_finalizes_owned_
   EXPECT_EQ(rcutils_logging_get_output_handler(), rcutils_logging_console_output_handler);
 }
 
+TEST_F(HermosContextLoggingOwnershipTest, each_lifetime_has_its_own_id_until_shutdown)
+{
+  EXPECT_EQ(hermos::lifetime_id(), 0u);
+  hermos::init(0, nullptr, embedded_options());
+  const auto first = hermos::lifetime_id();
+  EXPECT_NE(first, 0u);
+  hermos::init(0, nullptr, embedded_options());
+  EXPECT_EQ(hermos::lifetime_id(), first);
+  {
+    std::lock_guard<std::mutex> lock(hermos::g_context_mtx);
+    hermos::g_context.shutdown();
+  }
+  EXPECT_EQ(hermos::lifetime_id(), first);
+  hermos::shutdown();
+  EXPECT_EQ(hermos::lifetime_id(), 0u);
+
+  hermos::init(0, nullptr, embedded_options());
+  EXPECT_NE(hermos::lifetime_id(), 0u);
+  EXPECT_NE(hermos::lifetime_id(), first);
+  hermos::shutdown();
+}
+
+TEST_F(HermosContextLoggingOwnershipTest, start_lifetime_never_takes_over_another_lifetime)
+{
+  hermos::init(0, nullptr);
+  const auto external = hermos::lifetime_id();
+  EXPECT_EQ(hermos::start_lifetime(0, nullptr, embedded_options()), 0u);
+  EXPECT_TRUE(hermos::ok());
+  {
+    // A signal stops the lifetime, but its owner has not shut it down yet.
+    std::lock_guard<std::mutex> lock(hermos::g_context_mtx);
+    hermos::g_context.shutdown();
+  }
+  EXPECT_EQ(hermos::start_lifetime(0, nullptr, embedded_options()), 0u);
+  EXPECT_FALSE(hermos::ok());
+  EXPECT_EQ(hermos::lifetime_id(), external);
+  EXPECT_EQ(rcutils_logging_get_output_handler(), rcl_logging_multiple_output_handler);
+
+  hermos::shutdown();
+  const auto own = hermos::start_lifetime(0, nullptr, embedded_options());
+  EXPECT_NE(own, 0u);
+  EXPECT_NE(own, external);
+  EXPECT_EQ(hermos::lifetime_id(), own);
+  hermos::shutdown();
+}
+
+TEST_F(HermosContextLoggingOwnershipTest, shutdown_lifetime_ends_only_the_given_lifetime)
+{
+  EXPECT_FALSE(hermos::shutdown_lifetime(0));
+  const auto first = hermos::start_lifetime(0, nullptr, embedded_options());
+  hermos::shutdown();
+  EXPECT_FALSE(hermos::shutdown_lifetime(first));
+  const auto second = hermos::start_lifetime(0, nullptr, embedded_options());
+  EXPECT_FALSE(hermos::shutdown_lifetime(first));
+  EXPECT_FALSE(hermos::shutdown_lifetime(0));
+  EXPECT_TRUE(hermos::ok());
+  EXPECT_TRUE(hermos::shutdown_lifetime(second));
+  EXPECT_FALSE(hermos::ok());
+  EXPECT_FALSE(hermos::shutdown_required());
+}
+
 TEST_F(HermosContextLoggingOwnershipTest, parse_failure_preserves_host_logging_and_allows_retry)
 {
   const char * argv[] = {"program", "--ros-args", "--log-level"};

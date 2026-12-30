@@ -213,6 +213,13 @@ if(BUILD_TESTING)
   set_tests_properties(test_unit_subscription_lifetime_${PROJECT_NAME} PROPERTIES
     ENVIRONMENT "GTEST_DEATH_TEST_STYLE=threadsafe")
 
+  # Keep the pthread_create failure injection local to this executable.
+  ament_add_gtest(test_unit_signal_startup_${PROJECT_NAME}
+    test/unit/node/test_signal_startup.cpp)
+  target_link_libraries(test_unit_signal_startup_${PROJECT_NAME} hermos ${CMAKE_DL_LIBS})
+  ament_target_dependencies(test_unit_signal_startup_${PROJECT_NAME} rclcpp)
+  set_tests_properties(test_unit_signal_startup_${PROJECT_NAME} PROPERTIES TIMEOUT 30)
+
   ament_add_gmock(test_unit_publisher_borrow_allocation_failure_${PROJECT_NAME}
     test/unit/test_publisher_borrow_allocation_failure.cpp)
   target_include_directories(test_unit_publisher_borrow_allocation_failure_${PROJECT_NAME}

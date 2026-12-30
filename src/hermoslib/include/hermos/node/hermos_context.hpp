@@ -3,6 +3,7 @@
 #include "hermos/hermos_public_api.hpp"
 #include "hermos/node/hermos_arguments.hpp"
 
+#include <cstdint>
 #include <mutex>
 #include <string>
 
@@ -86,6 +87,8 @@ void init(int argc, char const * const * argv);
  * @return Nothing.
  * @pre Serialize init/shutdown calls and explicitly shut down each lifetime before restarting.
  * @throws std::runtime_error If ROS arguments cannot be parsed.
+ * @throws std::system_error If the signal thread cannot start. Any lifetime started by this
+ *   call is shut down before the exception propagates, so initialization can be retried.
  */
 HERMOS_PUBLIC
 void init(int argc, char const * const * argv, const InitOptions & options);
@@ -116,5 +119,44 @@ bool ok();
  */
 HERMOS_PUBLIC
 bool shutdown_required();
+
+/**
+ * @brief Identify the initialization that still awaits its explicit shutdown().
+ *
+ * Lets a caller that shares the process-global context recognize that someone else has
+ * shut it down or replaced it. Values are never reused within a process.
+ *
+ * @return Nonzero exactly while shutdown_required() is true, otherwise 0.
+ */
+HERMOS_PUBLIC
+uint64_t lifetime_id();
+
+/**
+ * @brief Initialize Hermos only if no other initialization is active or awaits its shutdown().
+ *
+ * Unlike init(), this never joins or replaces a lifetime started by someone else, including one
+ * that a signal has stopped. The check and the start are one operation with respect to init(),
+ * shutdown() and shutdown_lifetime() on other threads.
+ *
+ * @param argc Number of command-line arguments.
+ * @param argv Borrowed argument array; may be null when argc is zero.
+ * @param options Logging policy for this initialization.
+ * @return lifetime_id() of the started lifetime. 0 if another one exists, which is left untouched.
+ * @throws Any exception described for init(). Nothing stays initialized then.
+ */
+HERMOS_PUBLIC
+uint64_t start_lifetime(int argc, char const * const * argv, const InitOptions & options);
+
+/**
+ * @brief Do what shutdown() does, but only to the given lifetime.
+ *
+ * The check and the shutdown are one operation with respect to init(), start_lifetime() and
+ * shutdown() on other threads, so a lifetime that replaced the given one is never affected.
+ *
+ * @param lifetime Value returned by start_lifetime() or lifetime_id().
+ * @return True if this call shut that lifetime down, false if it had already ended.
+ */
+HERMOS_PUBLIC
+bool shutdown_lifetime(uint64_t lifetime);
 
 }  // namespace hermos

@@ -69,7 +69,14 @@ void SignalHandler::install()
   stop_requested_.store(false);
   signal_received_.store(false);
 
-  signal_thread_ = new std::thread(&SignalHandler::signal_processing_loop);  // NOLINT
+  try {
+    signal_thread_ = new std::thread(&SignalHandler::signal_processing_loop);  // NOLINT
+  } catch (...) {
+    // No handler is installed yet, so uninstall() cannot reclaim this descriptor.
+    signal_eventfd_.store(-1);
+    close(signal_eventfd);
+    throw;
+  }
 
   struct sigaction sa
   {

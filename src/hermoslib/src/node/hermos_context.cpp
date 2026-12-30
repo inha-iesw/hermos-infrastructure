@@ -17,10 +17,19 @@ std::mutex g_context_mtx;
 
 namespace
 {
+// Held for a whole initialization or shutdown, which release g_context_mtx midway. Taken before
+// g_context_mtx, and never by the signal thread, which a shutdown joins.
+std::mutex g_lifecycle_mtx;
 // Protected by g_context_mtx; signal-driven context invalidation does not release logging.
 bool g_owns_logging = false;
 // Protected by g_context_mtx; set by init() and cleared only when shutdown() has finished.
-bool g_shutdown_required = false;
+uint64_t g_lifetime_id = 0;
+// Protected by g_context_mtx.
+uint64_t g_last_lifetime_id = 0;
+
+// Both require g_lifecycle_mtx.
+uint64_t init_locked(int argc, char const * const * argv, const InitOptions & options);
+void shutdown_locked();
 }  // namespace
 
 void Context::init(int argc, char const * const * argv)
@@ -81,18 +90,65 @@ void init(int argc, char const * const * argv)
 
 void init(int argc, char const * const * argv, const InitOptions & options)
 {
+  std::lock_guard<std::mutex> lifecycle(g_lifecycle_mtx);
+  init_locked(argc, argv, options);
+}
+
+uint64_t start_lifetime(int argc, char const * const * argv, const InitOptions & options)
+{
+  std::lock_guard<std::mutex> lifecycle(g_lifecycle_mtx);
+  {
+    std::lock_guard<std::mutex> lock(g_context_mtx);
+    // A lifetime stopped by a signal still owns the signal handlers and maybe the logging.
+    if (g_context.is_initialized() || g_lifetime_id != 0) {
+      return 0;
+    }
+  }
+  return init_locked(argc, argv, options);
+}
+
+void shutdown()
+{
+  std::lock_guard<std::mutex> lifecycle(g_lifecycle_mtx);
+  shutdown_locked();
+}
+
+bool shutdown_lifetime(const uint64_t lifetime)
+{
+  std::lock_guard<std::mutex> lifecycle(g_lifecycle_mtx);
+  if (lifetime == 0 || lifetime_id() != lifetime) {
+    return false;
+  }
+  shutdown_locked();
+  return true;
+}
+
+namespace
+{
+// Returns the ID of the lifetime it started, or 0 if the context was already initialized.
+uint64_t init_locked(int argc, char const * const * argv, const InitOptions & options)
+{
+  uint64_t started = 0;
   {
     std::lock_guard<std::mutex> lock(g_context_mtx);
     if (!g_context.is_initialized()) {
       g_context.init(argc, argv, options);
       g_owns_logging = g_owns_logging || options.configure_logging;
-      g_shutdown_required = true;
+      started = g_lifetime_id = ++g_last_lifetime_id;
     }
   }
-  SignalHandler::install();
+  try {
+    SignalHandler::install();
+  } catch (...) {
+    if (started != 0) {
+      shutdown_locked();
+    }
+    throw;
+  }
+  return started;
 }
 
-void shutdown()
+void shutdown_locked()
 {
   bool finalize_logging;
   {
@@ -115,8 +171,9 @@ void shutdown()
   }
 
   std::lock_guard<std::mutex> lock(g_context_mtx);
-  g_shutdown_required = false;
+  g_lifetime_id = 0;
 }
+}  // namespace
 
 bool ok()
 {
@@ -126,8 +183,13 @@ bool ok()
 
 bool shutdown_required()
 {
+  return lifetime_id() != 0;
+}
+
+uint64_t lifetime_id()
+{
   std::lock_guard<std::mutex> lock(g_context_mtx);
-  return g_shutdown_required;
+  return g_lifetime_id;
 }
 
 }  // namespace hermos
