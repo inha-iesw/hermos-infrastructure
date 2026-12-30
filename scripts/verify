@@ -32,9 +32,23 @@ export CARGO_TARGET_DIR="${verify_dir}/cie-rust"
 cp hermos_kmod/*.[ch] hermos_kmod/Makefile hermos_kmod/version.txt "${verify_dir}/kmod/"
 cp hermos_kmod/observation/*.[ch] "${verify_dir}/kmod/observation/"
 cp hermos_kmod/notification/*.[ch] "${verify_dir}/kmod/notification/"
-make -C "/lib/modules/$(uname -r)/build" M="${verify_dir}/kmod" CC="${CC:-gcc}" modules
-make -C "/lib/modules/$(uname -r)/build" M="${verify_dir}/kmod" \
-  CC="${CC:-gcc}" HERMOS_MODULE_NAME=hermos_verify modules
+kernel_dir="/lib/modules/$(uname -r)/build"
+kmod_args=(CC="${CC:-gcc}")
+# Kernels built with CONFIG_INIT_STACK_ALL_ZERO need GCC 12+; Ubuntu 22.04 defaults to GCC 11.
+if [[ -z "${CC:-}" ]] &&
+  grep -qx 'CONFIG_INIT_STACK_ALL_ZERO=y' "${kernel_dir}/include/config/auto.conf" &&
+  ! gcc -ftrivial-auto-var-init=zero -x c -c /dev/null -o /dev/null 2>/dev/null; then
+  kmod_args=(CC=gcc-12)
+fi
+# Headers built for a newer distribution ship a modpost that the local glibc cannot run.
+if ! "${kernel_dir}/scripts/mod/modpost" >/dev/null 2>&1; then
+  gcc -O2 -I "${kernel_dir}/scripts/mod" -o "${verify_dir}/modpost" \
+    "${kernel_dir}"/scripts/mod/{modpost,file2alias,sumversion,symsearch}.c
+  kmod_args+=(MODPOST="${verify_dir}/modpost")
+fi
+make -C "${kernel_dir}" M="${verify_dir}/kmod" "${kmod_args[@]}" modules
+make -C "${kernel_dir}" M="${verify_dir}/kmod" "${kmod_args[@]}" \
+  HERMOS_MODULE_NAME=hermos_verify modules
 
 colcon --log-base log/verify build --base-paths src \
   --build-base build/verify/ros --install-base install/verify \
