@@ -81,6 +81,11 @@ void validate_ld_preload();
 // or unparsable), matching ROS 2's default. Registered with the kmod so topics
 // in different domains are isolated.
 uint32_t get_ros_domain_id();
+// Return the ROS domain this process shares data in: get_ros_domain_id() as read by the
+// first call, unaffected by later environment changes. Registration with the kmod makes
+// that call, so the result matches the domain the kmod recorded. Allocation-free, so
+// initialize_hermos() may call it before TLSF is ready.
+uint32_t get_process_domain_id();
 // Return the Hermos character device path: HERMOS_DEVICE_PATH if set and
 // non-empty, otherwise "/dev/hermos". Lets a kmod built under another module
 // name coexist with the default one. Allocation-free (the result points into

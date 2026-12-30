@@ -172,7 +172,7 @@ void TypeRegistryWriter::ensure_open_locked()
   // Kernel process registration fixes its domain for its lifetime. Keep the
   // writer's identity stable too; a zero start identity permits type hints only,
   // never verified PID attribution.
-  identity_suffix_ = "\t" + std::to_string(get_ros_domain_id()) + "\t" + process_start_ticks();
+  identity_suffix_ = "\t" + std::to_string(get_process_domain_id()) + "\t" + process_start_ticks();
 
   // Register a one-shot atexit handler the first time we open the file
   // successfully. SIGKILL bypasses this; the daemon's `/proc/<pid>` sweep

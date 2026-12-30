@@ -105,6 +105,12 @@ uint32_t get_ros_domain_id()
   return static_cast<uint32_t>(value);
 }
 
+uint32_t get_process_domain_id()
+{
+  static const uint32_t domain_id = get_ros_domain_id();
+  return domain_id;
+}
+
 const char * get_hermos_device_path()
 {
   const char * device_path = getenv("HERMOS_DEVICE_PATH");

@@ -5,14 +5,18 @@ from pathlib import Path
 import select
 import subprocess
 
+import pytest
+
 from ros2hermos_discovery_agent.type_registry import TypeRegistryReader
 
 
-def test_writer_default_path_is_readable_and_removed_on_exit(tmp_path, monkeypatch):
+@pytest.mark.parametrize('after_registration', [[], ['18']], ids=['original', 'changed-domain'])
+def test_writer_default_path_is_readable_and_removed_on_exit(
+        tmp_path, monkeypatch, after_registration):
     monkeypatch.setenv('HERMOS_TMPFS_DIR', str(tmp_path))
     env = dict(os.environ, HERMOS_TMPFS_DIR=str(tmp_path), ROS_DOMAIN_ID='17')
     process = subprocess.Popen(
-        [os.environ['HERMOS_REGISTRY_WRITER_PROBE']], env=env,
+        [os.environ['HERMOS_REGISTRY_WRITER_PROBE'], *after_registration], env=env,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         assert select.select([process.stdout], [], [], 10)[0], 'writer did not become ready'

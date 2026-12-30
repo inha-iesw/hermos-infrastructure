@@ -638,7 +638,7 @@ struct initialize_hermos_result initialize_hermos(
   }
 
   union ioctl_add_process_args add_process_args = {};
-  add_process_args.domain_id = get_ros_domain_id();
+  add_process_args.domain_id = get_process_domain_id();
   if (ioctl(hermos_fd, HERMOS_ADD_PROCESS_CMD, &add_process_args) < 0) {
     RCLCPP_ERROR(logger, "HERMOS_ADD_PROCESS_CMD failed: %s", strerror(errno));
     close(hermos_fd);

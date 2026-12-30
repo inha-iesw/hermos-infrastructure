@@ -91,6 +91,19 @@ TEST(HermosUtilsTest, create_uds_addr_bridge_manager)
   }
 }
 
+TEST(HermosUtilsTest, process_domain_id_ignores_later_environment_changes)
+{
+  const char * inherited = getenv("ROS_DOMAIN_ID");
+  const auto saved = inherited ? std::make_optional(std::string(inherited)) : std::nullopt;
+  RCPPUTILS_SCOPE_EXIT({
+    if (saved) {setenv("ROS_DOMAIN_ID", saved->c_str(), 1);} else {unsetenv("ROS_DOMAIN_ID");}
+  });
+  const auto domain = hermos::get_process_domain_id();
+  setenv("ROS_DOMAIN_ID", std::to_string(domain + 1).c_str(), 1);
+  EXPECT_EQ(hermos::get_ros_domain_id(), domain + 1);
+  EXPECT_EQ(hermos::get_process_domain_id(), domain);
+}
+
 TEST(HermosUtilsTest, validate_ld_preload_normal)
 {
   setenv("LD_PRELOAD", "libhermos_heaphook.so:", 1);
